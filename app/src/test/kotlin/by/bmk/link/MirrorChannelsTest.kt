@@ -39,7 +39,13 @@ class MirrorChannelsTest {
             .putShort(0)      // maxQuality
             .putInt(4_194_304) // bitRate
         val base = bb.array()
-        val extended = base + byteArrayOf(0, 0, 1 /* orientation */, 0 /* displayId */, 0, 0 /* supportExtendProtocol */)
+        // parse() only looks at the optional tail when 8 bytes remain; the
+        // first six carry capScreenMode/touchMode/orientation/displayId/
+        // videoType/ext, so pad to the full 8-byte tail.
+        val extended = base + byteArrayOf(
+            0, 0, 1 /* orientation */, 0 /* displayId */, 0, 0 /* supportExtendProtocol */,
+            0, 0 /* remaining two bytes of the 8-byte tail */,
+        )
 
         val config = CaptureConfig.parse(extended)
 
