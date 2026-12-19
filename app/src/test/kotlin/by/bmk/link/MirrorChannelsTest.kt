@@ -29,7 +29,7 @@ class MirrorChannelsTest {
         // match CaptureConfig.parse()'s own documented field layout, pinning
         // that parser against this real confirmed shape rather than a
         // synthetic one.
-        val bb = ByteBuffer.allocate(20).order(ByteOrder.LITTLE_ENDIAN)
+        val bb = ByteBuffer.allocate(24).order(ByteOrder.LITTLE_ENDIAN)
             .putShort(1920)   // width
             .putShort(720)    // height
             .putInt(0)        // wantFps
@@ -59,7 +59,7 @@ class MirrorChannelsTest {
 
     @Test
     fun `CaptureConfig without the optional tail defaults orientation and displayId to 0`() {
-        val base = ByteBuffer.allocate(20).order(ByteOrder.LITTLE_ENDIAN)
+        val base = ByteBuffer.allocate(24).order(ByteOrder.LITTLE_ENDIAN)
             .putShort(1280).putShort(720).putInt(30).putInt(1).putInt(0)
             .putShort(0).putShort(0).putInt(3_000_000)
             .array()
