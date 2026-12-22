@@ -115,7 +115,15 @@ class AdbTransport(
             // writing the zero kick immediately is the worst possible timing
             // to land in that window. Cheap and reversible; revert if it
             // makes no measurable difference to EIO frequency.
-            Thread.sleep(300)
+            try {
+                Thread.sleep(300)
+            } catch (_: InterruptedException) {
+                // stop() interrupts this thread; at that point the transport
+                // is already closed and the owner already notified. Returning
+                // quietly avoids the uncaught InterruptedException that used
+                // to kill the whole app (seen in the 2026-12-22 crash marker).
+                return@Thread
+            }
             // Confirmed real (owner-captured log, 2026-11-09): when the
             // accessory has already vanished (physical USB-C disconnect at
             // the port level, not an app-layer issue), every one of

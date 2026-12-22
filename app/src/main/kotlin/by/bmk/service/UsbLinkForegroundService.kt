@@ -11,7 +11,6 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.media.projection.MediaProjectionManager
-import by.bmk.accessibility.HeadUnitServerAccessibilityService
 import by.bmk.link.CarSession
 import android.hardware.usb.UsbAccessory
 import android.hardware.usb.UsbManager
@@ -253,8 +252,9 @@ class UsbLinkForegroundService : Service() {
 
     private val phoneActions = object : CarSession.PhoneActions {
         override fun back() {
-            HeadUnitServerAccessibilityService.instance?.backOnPhone()
-                ?: Log.w(TAG, "back ignored: accessibility service off")
+            // Phone-side Back used to go through the accessibility service,
+            // which made banking apps flag ExitB3k. That service is gone, so
+            // car-side back/home is handled by CarDisplay itself; no-op here.
         }
 
         override fun requestScreenCapture() {

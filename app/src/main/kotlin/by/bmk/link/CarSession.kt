@@ -201,16 +201,24 @@ class CarSession(
             var up = serverUp()
             if (!up) {
                 if (by.bmk.settings.AppSettings.autoStartHeadUnitServer(context)) {
-                    // Start is state-aware: it taps only when AA's menu says
-                    // the server is off. A failed TCP probe alone must never
-                    // trigger a Stop action on an enabled server.
-                    logger.log("openAndroidAuto: server not accepting TCP -- requesting safe start")
+                    // No accessibility automation any more: open AA's own
+                    // Settings and let the user flip the switch once. This
+                    // keeps banking apps happy while the 12s poll below still
+                    // gives a just-started server time to bind port 5277.
+                    logger.log("openAndroidAuto: server not accepting TCP -- opening AA setup guide")
                     android.os.Handler(android.os.Looper.getMainLooper()).post {
-                        display.setStatus("AA: starting head unit server…")
+                        display.setStatus("AA: start head unit server on phone")
                         by.bmk.accessibility.HeadUnitServerLauncher.start(context)
                     }
-                    Thread.sleep(2500)
-                    up = serverUp()
+                    // SmartLink/head-unit-server can take longer than a couple
+                    // seconds to bind 5277. Poll briefly before falling back to
+                    // the probe's own retry loop.
+                    val waitDeadline = android.os.SystemClock.elapsedRealtime() + 12_000
+                    while (!up && android.os.SystemClock.elapsedRealtime() < waitDeadline) {
+                        Thread.sleep(1000)
+                        up = serverUp()
+                        if (up) logger.log("openAndroidAuto: server accepted TCP after start request")
+                    }
                     if (!up) logger.log("openAndroidAuto: server did not accept TCP after start request; continuing without another toggle")
                 } else {
                     // "Auto-start head unit server" is off (Settings > Connection) --
@@ -237,20 +245,18 @@ class CarSession(
             // teardown was still mid-flight (its window manager was still
             // "tearing down a window that's still in use" a second after
             // our new probe had already started). Give it the same grace
-            // window the accessibility-retry path already gets.
+            // window the manual-guide retry path already gets.
             if (up) Thread.sleep(2000)
             logger.log("openAndroidAuto: starting AA session probe")
             val probe = by.bmk.aa.AaSessionProbe(context)
             probe.onInitialConnectionFailure = { error ->
-                val canRecover = by.bmk.settings.AppSettings.autoStartHeadUnitServer(context) &&
-                    by.bmk.accessibility.HeadUnitServerLauncher.isAccessibilityServiceEnabled(context)
-                if (canRecover && aaServerRecoveryRequested.compareAndSet(false, true)) {
-                    logger.log("AA startup handshake failed (${error.javaClass.simpleName}) -- requesting one state-aware server recovery")
+                val canNotify = by.bmk.settings.AppSettings.autoStartHeadUnitServer(context)
+                if (canNotify && aaServerRecoveryRequested.compareAndSet(false, true)) {
+                    logger.log("AA startup handshake failed (${error.javaClass.simpleName}) -- showing manual server guide")
                     val main = android.os.Handler(android.os.Looper.getMainLooper())
                     main.post { by.bmk.accessibility.HeadUnitServerLauncher.recover(context) }
-                    // Give accessibility automation time to read the menu,
-                    // perform at most one Stop/Start cycle, and let Gearhead
-                    // reopen its listener before the next protocol attempt.
+                    // No automation to wait for; just give the user a beat to
+                    // read the guide before the probe tries once more.
                     main.postDelayed({
                         if (display.mode == CarDisplay.Mode.AA && by.bmk.aa.AaSessionProbe.active == null) {
                             openAndroidAuto()

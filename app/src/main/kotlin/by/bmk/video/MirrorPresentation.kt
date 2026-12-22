@@ -1,6 +1,5 @@
 package by.bmk.video
 
-import android.annotation.SuppressLint
 import android.app.Presentation
 import android.content.Context
 import android.graphics.Color
@@ -11,7 +10,6 @@ import android.os.Bundle
 import android.util.TypedValue
 import android.view.Display
 import android.view.Gravity
-import android.view.MotionEvent
 import android.view.Surface
 import android.view.TextureView
 import android.view.ViewGroup
@@ -20,8 +18,9 @@ import android.widget.TextView
 
 /**
  * Car-side view while mirroring: a Home bar on the left and the phone screen,
- * letterboxed to the phone's aspect ratio. Touches on the phone area are
- * reported normalised (0..1) so they can be replayed on the real screen.
+ * letterboxed to the phone's aspect ratio. Touch replay onto the phone used
+ * to need an accessibility service; that was removed so banking apps stopped
+ * flagging ExitB3k. AA touch still goes through the AA protocol itself.
  */
 class MirrorPresentation(
     context: Context,
@@ -31,15 +30,10 @@ class MirrorPresentation(
     private val onBack: () -> Unit,
     private val onExit: () -> Unit,
     private val onSurface: (Surface?) -> Unit,
-    private val onPhoneStroke: (x1: Float, y1: Float, x2: Float, y2: Float, durationMs: Long) -> Unit,
 ) : Presentation(context, display) {
 
     private var surface: Surface? = null
-    private var downX = 0f
-    private var downY = 0f
-    private var downAt = 0L
 
-    @SuppressLint("ClickableViewAccessibility")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val root = FrameLayout(context).apply { setBackgroundColor(Color.BLACK) }
@@ -58,15 +52,6 @@ class MirrorPresentation(
                 return true
             }
             override fun onSurfaceTextureUpdated(st: SurfaceTexture) {}
-        }
-        texture.setOnTouchListener { v, ev ->
-            val nx = (ev.x / v.width).coerceIn(0f, 1f)
-            val ny = (ev.y / v.height).coerceIn(0f, 1f)
-            when (ev.actionMasked) {
-                MotionEvent.ACTION_DOWN -> { downX = nx; downY = ny; downAt = ev.eventTime }
-                MotionEvent.ACTION_UP -> onPhoneStroke(downX, downY, nx, ny, (ev.eventTime - downAt).coerceIn(30, 1500))
-            }
-            true
         }
         area.addView(texture, FrameLayout.LayoutParams(0, 0, Gravity.CENTER))
         // Fit the phone's aspect ratio inside whatever space is left.

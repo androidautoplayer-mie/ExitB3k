@@ -59,12 +59,14 @@ class AaSessionProbe(
         val versionMajor: Int? = null,
         val versionMinor: Int? = null,
         // Confirmed from a real log: AA's head-unit-server can still be
-        // ECONNREFUSED almost 20s after the accessibility-driven toggle
+        // ECONNREFUSED almost 20s after the manual server-guide attempt
         // fires (it takes a while to actually bind), but 3 attempts * 2s
         // gave up after ~6s -- well short of that, forcing the owner to
         // keep manually re-tapping the AA tile until a later attempt
-        // happened to land after it was finally ready.
-        val maxAttempts: Int = 8,
+        // happened to land after it was finally ready. SmartLink can also be
+        // slower/intermittent to expose 127.0.0.1:5277, so allow a longer
+        // bounded window before giving up on the first connection.
+        val maxAttempts: Int = 20,
         val retryDelayMs: Long = 2_000,
         /** Maximum delay after repeated failures following an established session. */
         val maxReconnectDelayMs: Long = 60_000,
@@ -852,14 +854,17 @@ class AaSessionProbe(
         } catch (e: Exception) {
             logger.log("failed: ${e.javaClass.simpleName}: ${e.message}")
             Log.w(TAG, "session failed", e)
-            if (!everEstablished && running.get() && e is java.io.IOException) {
+            val refused = isConnectionRefused(e)
+            if (!everEstablished && running.get() && e is java.io.IOException && !refused) {
                 val recoveryStarted = runCatching { onInitialConnectionFailure?.invoke(e) == true }
                     .onFailure { logger.log("initial-failure recovery callback failed: $it") }
                     .getOrDefault(false)
                 if (recoveryStarted) {
-                    logger.log("initial AA handshake failed; controlled head-unit-server recovery requested")
+                    logger.log("initial AA handshake failed; manual head-unit-server guide requested")
                     running.set(false)
                 }
+            } else if (refused) {
+                logger.log("AA server not accepting TCP yet (connection refused); will retry without server recovery toggle")
             }
             false
         } finally {
@@ -973,6 +978,18 @@ class AaSessionProbe(
             }
         }
         throw SSLException("handshake did not complete in $rounds rounds")
+    }
+
+    private fun isConnectionRefused(e: Throwable): Boolean {
+        var cur: Throwable? = e
+        while (cur != null) {
+            val msg = cur.message.orEmpty()
+            if (cur is java.net.ConnectException || msg.contains("ECONNREFUSED") || msg.contains("Connection refused", ignoreCase = true)) {
+                return true
+            }
+            cur = cur.cause
+        }
+        return false
     }
 
     /** ServiceDiscoveryRequest.proto: label_text=4, device_name=5, phone_info=6. */

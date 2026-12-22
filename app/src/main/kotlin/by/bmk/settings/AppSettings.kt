@@ -84,11 +84,10 @@ object AppSettings {
 
     /**
      * Read by `CarSession.openAndroidAuto()` when the AA tile is tapped and
-     * the head unit server isn't already up: true (default) drives AA's
-     * Settings via the accessibility service automatically; false just
-     * notifies the owner to start it themselves, no accessibility
-     * automation triggered. (This key existed before but was never
-     * actually wired to anything -- fixed 2026-11-02.)
+     * the head unit server isn't already up: true (default) opens AA's own
+     * Settings with a one-time manual guide; false just shows a notification.
+     * Accessibility automation was removed, so the user always flips the
+     * developer switch themselves.
      */
     fun autoStartHeadUnitServer(context: Context): Boolean =
         prefs(context).getBoolean("auto_start_head_unit_server", true)

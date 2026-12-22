@@ -11,6 +11,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.preference.Preference
 import androidx.preference.PreferenceFragmentCompat
+import by.bmk.accessibility.HeadUnitServerLauncher
 import by.bmk.video.CarHomePresentation
 
 class SettingsActivity : AppCompatActivity() {
@@ -82,9 +83,8 @@ class SettingsActivity : AppCompatActivity() {
             setPreferencesFromResource(by.bmk.R.xml.root_preferences, rootKey)
             updateDpiSummary()
 
-            findPreference<Preference>("accessibility_service_shortcut")?.setOnPreferenceClickListener {
-                val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
-                startActivity(intent)
+            findPreference<Preference>("aa_manual_setup")?.setOnPreferenceClickListener {
+                HeadUnitServerLauncher.start(requireContext())
                 true
             }
 

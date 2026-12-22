@@ -22,9 +22,9 @@ import by.bmk.accessibility.HeadUnitServerLauncher
 
 /**
  * First-run (or revisit-anytime) flow: a one-time intro screen explaining
- * what the app does, then the permission checklist for everything it needs
- * to actually survive being plugged into a car (accessibility service,
- * battery-optimization exemption, API 33+ notification permission). Each
+ * what the app does, then the checklist for everything it needs to survive
+ * being plugged into a car (manual AA server setup, battery-optimization
+ * exemption, API 33+ notification permission). Each
  * checklist item shows its live status and a button that jumps straight to
  * the fix — no persuasion copy, just the facts and the shortcut.
  */
@@ -75,7 +75,7 @@ class OnboardingActivity : Activity() {
         listOf(
             "Mirror your phone's screen to the car, with touch" to "Nothing to set up -- tap the Phone screen tile once connected.",
             "Or run a real Android Auto session" to "Maps, media, voice -- same as a real head unit would show.",
-            "A couple of permissions needed first" to "Next: accessibility, battery, and notifications -- here's exactly why.",
+            "AA server is set up once by hand" to "No accessibility service: open AA Settings, enable developer mode, and start the head unit server yourself once.",
         ).forEach { (title, detail) ->
             root.addView(TextView(this).apply {
                 text = "•  $title"
@@ -121,11 +121,11 @@ class OnboardingActivity : Activity() {
         })
 
         addItem(
-            title = "Accessibility service",
-            detail = "Required for one-click 'Start head unit server'",
-            done = isAccessibilityServiceEnabled(),
-            actionLabel = "Open settings",
-        ) { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+            title = "Android Auto server (one-time)",
+            detail = "AA Settings → tap Version 10x → ⋮ → Start head unit server. No accessibility service is used.",
+            done = HeadUnitServerLauncher.isServerListening(),
+            actionLabel = "Open AA settings",
+        ) { HeadUnitServerLauncher.start(this) }
 
         addItem(
             title = "Battery optimization",
@@ -196,9 +196,6 @@ class OnboardingActivity : Activity() {
 
     private fun dp(value: Int): Int =
         TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value.toFloat(), resources.displayMetrics).toInt()
-
-    private fun isAccessibilityServiceEnabled(): Boolean =
-        HeadUnitServerLauncher.isAccessibilityServiceEnabled(this)
 
     private fun isIgnoringBatteryOptimizations(): Boolean {
         val pm = getSystemService(Context.POWER_SERVICE) as PowerManager

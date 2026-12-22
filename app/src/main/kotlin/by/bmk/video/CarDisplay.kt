@@ -14,7 +14,6 @@ import android.view.Display
 import android.view.MotionEvent
 import android.view.Surface
 import android.view.WindowManager
-import by.bmk.accessibility.HeadUnitServerAccessibilityService
 
 /**
  * Owns what the car sees. One private virtual display (never seen by DeX)
@@ -188,10 +187,9 @@ class CarDisplay(
                 else -> {
                     mode = Mode.HOME
                     mirrorDisplay?.surface = null
-                    // onBack (phone.back()) only acts on the PHONE's own
-                    // screen, invisible from the car side and a no-op when
-                    // accessibility is off -- confirmed not doing anything
-                    // useful live. showHome() is what the car's own hardware
+                    // onBack (phone.back()) used to need the accessibility
+                    // service and is now a no-op; showHome() is what the
+                    // car's own hardware
                     // Home key already calls (CarSession.onKey) and is the
                     // one mechanism actually proven to affect the car
                     // screen -- dismisses and rebuilds this presentation,
@@ -231,7 +229,6 @@ class CarDisplay(
             onBack = onBack,
             onExit = onExit,
             onSurface = { s -> attachMirror(s, mw, mh) },
-            onPhoneStroke = { x1, y1, x2, y2, ms -> replayOnPhone(x1, y1, x2, y2, ms) },
         )
     }
 
@@ -254,15 +251,6 @@ class CarDisplay(
             "ExitB3k-mirror", w, h, dpi,
             DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, surface, null, null,
         )
-    }
-
-    private fun replayOnPhone(x1: Float, y1: Float, x2: Float, y2: Float, ms: Long) {
-        val a11y = HeadUnitServerAccessibilityService.instance ?: run {
-            Log.w(TAG, "touch dropped: accessibility service is off")
-            return
-        }
-        val phone = phoneSize()
-        a11y.dispatchStroke(x1 * phone.x, y1 * phone.y, x2 * phone.x, y2 * phone.y, ms)
     }
 
     @Suppress("DEPRECATION")

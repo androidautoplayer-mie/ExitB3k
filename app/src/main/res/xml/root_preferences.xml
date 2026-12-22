@@ -115,7 +115,7 @@
         <SwitchPreferenceCompat
             android:key="auto_start_head_unit_server"
             android:title="Auto-start head unit server"
-            android:summary="When tapping the Android Auto tile and it isn't running yet, automatically open AA's Settings and flip its developer toggle via the accessibility service. Turn off to just get a notification and start it yourself instead."
+            android:summary="When tapping the Android Auto tile and the server isn't up yet, open AA Settings with a one-time guide so you can start the head unit server yourself. No accessibility service is used."
             android:defaultValue="true" />
         <SwitchPreferenceCompat
             android:key="auto_reconnect_usb"
@@ -166,9 +166,9 @@
             android:summary="On a crash, save the current log straight to Downloads automatically -- no need to dig through Developer tools afterward"
             android:defaultValue="true" />
         <Preference
-            android:key="accessibility_service_shortcut"
-            android:title="Accessibility service"
-            android:summary="Required for one-click head-unit-server start — tap to open system settings" />
+            android:key="aa_manual_setup"
+            android:title="Android Auto server setup"
+            android:summary="Open AA Settings and show the one-time 'Start head unit server' guide" />
         <Preference
             android:key="developer_tools"
             android:title="Developer tools"
