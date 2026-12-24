@@ -21,6 +21,7 @@ import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.concurrent.CopyOnWriteArraySet
 
 /**
  * Checks GitHub for something newer than this install: a tagged Release
@@ -38,9 +39,33 @@ object UpdateChecker {
     private const val DEV_RELEASE_TAG = "dev"
     private const val CHANNEL_ID = "app_updates"
     private const val NOTIFICATION_ID = 4
+    private const val STATE_PREFS = "exitb3k_update_state"
+    private const val KEY_UPDATE_AVAILABLE = "update_available"
 
     /** [apkUrl] is null if the release has no `.apk` asset attached (nothing to auto-download). */
     private data class UpdateInfo(val title: String, val htmlUrl: String, val apkUrl: String?)
+
+    private val stateListeners = CopyOnWriteArraySet<(Boolean) -> Unit>()
+
+    /** True only when a check actually found a newer release for this install. */
+    fun isUpdateAvailable(context: Context): Boolean =
+        context.getSharedPreferences(STATE_PREFS, Context.MODE_PRIVATE)
+            .getBoolean(KEY_UPDATE_AVAILABLE, false)
+
+    /** Called on the main thread whenever a check resolves to an update / up-to-date result. */
+    fun addStateListener(listener: (Boolean) -> Unit) {
+        stateListeners.add(listener)
+    }
+
+    fun removeStateListener(listener: (Boolean) -> Unit) {
+        stateListeners.remove(listener)
+    }
+
+    private fun setUpdateAvailable(context: Context, available: Boolean) {
+        context.getSharedPreferences(STATE_PREFS, Context.MODE_PRIVATE)
+            .edit().putBoolean(KEY_UPDATE_AVAILABLE, available).apply()
+        stateListeners.forEach { runCatching { it(available) } }
+    }
 
     private fun logger(context: Context) = DiagnosticLogger(context, "update-checker")
 
@@ -64,8 +89,13 @@ object UpdateChecker {
             android.os.Handler(android.os.Looper.getMainLooper()).post {
                 when {
                     result.isFailure -> if (manual) toast(context, "Update check failed: ${result.exceptionOrNull()?.message}")
-                    outcome != null -> promptUpdate(context, outcome)
-                    manual -> toast(context, "Already on the latest ${if (AppSettings.updateChannel(context) == AppSettings.UpdateChannel.DEV) "dev build" else "release"}")
+                    else -> {
+                        // A failed/offline check leaves the badge untouched; a resolved
+                        // result (newer release OR up to date) is the single source of truth.
+                        setUpdateAvailable(context, outcome != null)
+                        if (outcome != null) promptUpdate(context, outcome)
+                        else if (manual) toast(context, "Already on the latest ${if (AppSettings.updateChannel(context) == AppSettings.UpdateChannel.DEV) "dev build" else "release"}")
+                    }
                 }
             }
         }, "UpdateChecker").start()

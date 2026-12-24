@@ -3,15 +3,21 @@ package by.bmk
 import android.app.Activity
 import android.content.Intent
 import android.graphics.Color
-import android.widget.Toast
+import android.graphics.drawable.GradientDrawable
 import android.hardware.usb.UsbAccessory
 import android.hardware.usb.UsbManager
 import android.os.Bundle
 import android.util.Log
 import android.util.TypedValue
+import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
 import com.google.android.material.button.MaterialButton
 import by.bmk.aa.AaTlsReceiver
 import by.bmk.aa.AaSessionProbe
@@ -19,21 +25,45 @@ import by.bmk.aa.AaVersionProbe
 import by.bmk.accessibility.HeadUnitServerLauncher
 import by.bmk.connection.ConnectionStateHolder
 import by.bmk.diagnostics.ConnectionDiagnosticsActivity
+import by.bmk.diagnostics.DiagnosticLogger
 import by.bmk.onboarding.OnboardingActivity
 import by.bmk.service.UsbLinkForegroundService
 import by.bmk.settings.SettingsActivity
+import by.bmk.update.UpdateChecker
 
 /**
- * Placeholder entry point. Real bring-up flow (MediaProjection capture, USB
- * transport) lands once the CarbitLink wire protocol is confirmed — see
- * claude/roadmap.md. The buttons below are all real and usable today;
- * everything else in the app is still a stub.
+ * Main phone screen: dark crimson theme with a green Developer Tools block.
+ * All cards map to the same actions as before -- only the presentation changed.
+ * The Android Auto head-unit rendering and wire protocol are untouched.
  */
 class MainActivity : Activity() {
 
     companion object {
         private const val TAG = "MainActivity"
         private const val PREF_ONBOARDING_SHOWN = "onboarding_shown"
+
+        private const val RED_TOP = "#A5011A"
+        private const val BG = "#070707"
+        private const val WHITE = "#F5F5F5"
+        private const val MUTED = "#A5A5AA"
+        private const val MAROON = "#300109"
+        private const val MAROON_BORDER = "#A5011A"
+        private const val MAROON_ICON = "#541625"
+        private const val RED_BUTTON = "#D81E35"
+        private const val CARD_BG = "#131313"
+        private const val CARD_BORDER = "#2C2C2C"
+        private const val GREEN_BG_START = "#0E3715"
+        private const val GREEN_BG_END = "#153220"
+        private const val GREEN_BRIGHT = "#3DDB64"
+        private const val GREEN_TEXT = "#40D060"
+        private const val GREEN_PALE = "#C8E6CE"
+        private const val GREEN_BUTTON_TEXT = "#07210D"
+        private const val SUBTITLE_MAROON = "#C2A9AE"
+    }
+
+    private var updateBadge: TextView? = null
+    private val updateStateListener: (Boolean) -> Unit = { available ->
+        updateBadge?.visibility = if (available) View.VISIBLE else View.GONE
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -42,8 +72,9 @@ class MainActivity : Activity() {
         by.bmk.diagnostics.CrashMarker.consumeLastCrash(this)?.let { summary ->
             Toast.makeText(this, "Restarted after a crash: $summary", Toast.LENGTH_LONG).show()
         }
-        by.bmk.update.UpdateChecker.checkIfDue(this)
         render()
+        UpdateChecker.addStateListener(updateStateListener)
+        UpdateChecker.checkIfDue(this)
         maybeShowOnboarding()
         maybeAutoStartOnAttach(intent)
         maybeStartAaTls(intent)
@@ -56,6 +87,11 @@ class MainActivity : Activity() {
                 android.Manifest.permission.ACCESS_COARSE_LOCATION,
             ), 8)
         }
+    }
+
+    override fun onDestroy() {
+        UpdateChecker.removeStateListener(updateStateListener)
+        super.onDestroy()
     }
 
     /**
@@ -174,85 +210,294 @@ class MainActivity : Activity() {
     }
 
     private fun render() {
-        val pad = dp(24)
-        val root = LinearLayout(this).apply {
+        val pad = dp(18)
+        val root = LinearLayout(this@MainActivity).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(pad, pad, pad, pad)
+            setBackgroundColor(Color.parseColor(BG))
+            setPadding(pad, 0, pad, dp(20))
         }
 
-        root.addView(TextView(this).apply {
-            text = "●Ꭼ𝚇𝙸Ͳ•Ᏼ៣Ꮶ●"
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 28f)
-            setTextColor(Color.parseColor("#F5F5F5"))
+        // Crimson top band.
+        root.addView(View(this@MainActivity).apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(12))
+            setBackgroundColor(Color.parseColor(RED_TOP))
         })
 
-        root.addView(TextView(this).apply {
-            text = "Status: ${ConnectionStateHolder.snapshot.phase}"
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-            setTextColor(Color.parseColor("#A5A5AA"))
-            setPadding(0, dp(4), 0, dp(24))
+        // Header: brand + status on the left, translucent app logo watermark on the right.
+        root.addView(LinearLayout(this@MainActivity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(16), 0, dp(20))
+            addView(LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                addView(textView("●Ꭼ𝚇𝙸Ͳ•Ᏼ៣Ꮶ●", 23f, WHITE, true))
+                addView(textView("Status: ${ConnectionStateHolder.snapshot.phase}", 13f, MUTED).apply {
+                    setPadding(0, dp(4), 0, 0)
+                })
+            })
+            // Official clean logo as a subtle, non-interactive watermark (same as before).
+            addView(ImageView(this@MainActivity).apply {
+                setImageResource(R.drawable.brand_logo_b)
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                alpha = 0.15f
+                isClickable = false
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }, LinearLayout.LayoutParams(dp(64), dp(64)))
         })
 
-        primaryButton("Start head unit server") { HeadUnitServerLauncher.start(this) }.also { root.addView(it) }
-        spacer(root)
-        outlineButton("Setup checklist") { open(OnboardingActivity::class.java) }.also { root.addView(it) }
-        spacer(root)
-        outlineButton("Connection diagnostics") { open(ConnectionDiagnosticsActivity::class.java) }.also { root.addView(it) }
-        spacer(root)
-        outlineButton("Settings") { open(SettingsActivity::class.java) }.also { root.addView(it) }
-        spacer(root)
-        outlineButton("Check for updates") { by.bmk.update.UpdateChecker.checkNow(this, manual = true) }.also { root.addView(it) }
+        // Main full-width Start Server card.
+        root.addView(LinearLayout(this@MainActivity).apply {
+            orientation = LinearLayout.VERTICAL
+            background = rounded(MAROON, MAROON_BORDER, 14)
+            setPadding(dp(14), dp(14), dp(14), dp(14))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(16) }
+            isClickable = true
+            setOnClickListener { HeadUnitServerLauncher.start(this@MainActivity) }
 
-        val frame = android.widget.FrameLayout(this)
-        frame.addView(root, android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        // Official clean logo as a subtle, non-interactive watermark on the phone UI.
-        frame.addView(android.widget.ImageView(this).apply {
-            setImageResource(R.drawable.brand_logo_b)
-            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
-            alpha = 0.15f
+            addView(LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                addView(iconOval("▣"))
+                addView(textView("Start Head Unit Server", 17f, WHITE, true).apply {
+                    setPadding(dp(10), 0, 0, 0)
+                })
+            })
+            addView(textView("Tap to initialize connection with vehicle display", 12f, SUBTITLE_MAROON).apply {
+                setPadding(dp(48), dp(4), 0, dp(12))
+            })
+            addView(LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                addView(textView("Tap to start", 13f, WHITE).apply {
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                })
+                addView(actionButton("START SERVER", RED_BUTTON, WHITE, true, dp(140)).apply {
+                    setOnClickListener { HeadUnitServerLauncher.start(this@MainActivity) }
+                })
+            })
+        })
+
+        // 2x2 grid of configuration cards.
+        root.addView(LinearLayout(this@MainActivity).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+            val badge = updateBadge()
+            addView(LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                addView(infoCard("✓", "Setup Checklist", "Verify configuration & requirements") {
+                    open(OnboardingActivity::class.java)
+                }, cellParams())
+                addView(infoCard("≈", "Connection Diagnostics", "Test signal, latency & network") {
+                    open(ConnectionDiagnosticsActivity::class.java)
+                }, cellParams())
+            })
+            addView(LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                setPadding(0, dp(12), 0, 0)
+                addView(infoCard("⚙\uFE0E", "Settings", "App preferences & server configuration") {
+                    open(SettingsActivity::class.java)
+                }, cellParams())
+                addView(infoCard("⇩", "Check for Updates", "Version check & firmware updates", badge) {
+                    UpdateChecker.checkNow(this@MainActivity, manual = true)
+                }, cellParams())
+            })
+        })
+
+        // MORE section label.
+        root.addView(textView("MORE", 12f, MUTED, true).apply {
+            setPadding(0, dp(18), 0, dp(10))
+        })
+
+        // Green Developer Tools card -- informational only; only the two buttons act.
+        root.addView(LinearLayout(this@MainActivity).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.parseColor(GREEN_BG_START), Color.parseColor(GREEN_BG_END)),
+            ).apply {
+                cornerRadius = dp(14).toFloat()
+                setStroke(dp(1), Color.parseColor(GREEN_BRIGHT))
+            }
+            setPadding(dp(14), dp(14), dp(14), dp(14))
             isClickable = false
-        }, android.widget.FrameLayout.LayoutParams(
-            dp(88), dp(88), android.view.Gravity.BOTTOM or android.view.Gravity.END
-        ).apply { setMargins(0, 0, dp(16), dp(16)) })
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+
+            addView(LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                addView(textView("</>", 16f, GREEN_BRIGHT, true))
+                addView(textView("Developer Tools", 16f, WHITE, true).apply {
+                    setPadding(dp(8), 0, 0, 0)
+                })
+            })
+            addView(textView(
+                "If the application crashes, do not unplug the USB cable before sending the " +
+                    "Export Log to ●Ꭼ𝚇𝙸Ͳ•Ᏼ៣Ꮶ● so that improvements can be made.",
+                12f, GREEN_PALE,
+            ).apply { setPadding(0, dp(8), 0, dp(12)) })
+            addView(LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.END
+                addView(actionButton("Save Log To\nDownload", GREEN_BRIGHT, GREEN_BUTTON_TEXT).apply {
+                    setOnClickListener { saveLogToDownloads() }
+                })
+                addView(actionButton("Export\nLog", GREEN_BRIGHT, GREEN_BUTTON_TEXT).apply {
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply { leftMargin = dp(10) }
+                    setOnClickListener { exportLogToWhatsApp() }
+                })
+            })
+        })
+
+        // Green centered brand credit.
+        root.addView(textView("𝙱𝚢-𝙱𝚖𝙺 (𝙱𝚛𝚊𝚍𝚎𝚛𝙼𝚒𝚎𝙺𝚞𝚛𝚊)", 13f, GREEN_TEXT).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(18), 0, dp(8))
+        })
+
+        val frame = FrameLayout(this)
+        frame.setBackgroundColor(Color.parseColor(BG))
+        frame.addView(
+            ScrollView(this@MainActivity).apply {
+                isFillViewport = true
+                setBackgroundColor(Color.parseColor(BG))
+                addView(root, ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                ))
+            },
+            FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
+        )
         by.bmk.diagnostics.PerfStats.attachHud(this, frame)
         setContentView(frame)
     }
 
-    private fun primaryButton(label: String, onClick: () -> Unit) = MaterialButton(this).apply {
-        text = label
-        isAllCaps = false // ALL CAPS buttons are what makes flat Material look dated/Holo-era
-        textSize = 16f
-        setOnClickListener { onClick() }
-        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(56))
-        cornerRadius = dp(18)
-        setPadding(dp(20), 0, dp(20), 0)
-        elevation = dp(2).toFloat()
-        setBackgroundColor(Color.parseColor("#B23B3B"))
-        setTextColor(Color.parseColor("#FFFFFF"))
+    private fun updateBadge() = textView("UPDATE", 10f, GREEN_BRIGHT, true).apply {
+        background = rounded(GREEN_BG_END, GREEN_BRIGHT, 6)
+        setPadding(dp(7), dp(3), dp(7), dp(3))
+        visibility = if (UpdateChecker.isUpdateAvailable(this@MainActivity)) View.VISIBLE else View.GONE
+        updateBadge = this
     }
 
-    private fun outlineButton(label: String, onClick: () -> Unit) = MaterialButton(
-        this,
-        null,
-        com.google.android.material.R.attr.materialButtonOutlinedStyle,
-    ).apply {
-        text = label
-        isAllCaps = false
-        textSize = 16f
-        setOnClickListener { onClick() }
-        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(56))
-        cornerRadius = dp(18)
-        setPadding(dp(20), 0, dp(20), 0)
-        setTextColor(Color.parseColor("#F5F5F5"))
-        strokeColor = android.content.res.ColorStateList.valueOf(Color.parseColor("#3A3A3F"))
-        strokeWidth = dp(1)
-        rippleColor = android.content.res.ColorStateList.valueOf(Color.parseColor("#40B23B3B"))
+    private fun cellParams() = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+        rightMargin = dp(6)
+        leftMargin = dp(6)
     }
 
-    private fun spacer(parent: LinearLayout) {
-        parent.addView(android.view.View(this).apply {
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(14))
-        })
+    private fun iconOval(symbol: String): TextView = textView(symbol, 16f, WHITE, true).apply {
+        gravity = Gravity.CENTER
+        layoutParams = LinearLayout.LayoutParams(dp(34), dp(34))
+        background = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(Color.parseColor(MAROON_ICON))
+        }
+    }
+
+    private fun infoCard(
+        icon: String, title: String, subtitle: String, badge: TextView? = null, onClick: () -> Unit,
+    ): View {
+        val content = LinearLayout(this@MainActivity).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            addView(iconOval(icon))
+            addView(LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                addView(textView(title, 13f, WHITE, true).apply {
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                    setPadding(dp(8), dp(6), 0, 0)
+                })
+                if (badge != null) addView(badge)
+            })
+            addView(textView(subtitle, 11f, MUTED).apply { setPadding(dp(8), dp(4), 0, 0) })
+        }
+        return LinearLayout(this@MainActivity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            background = rounded(CARD_BG, CARD_BORDER, 12)
+            setPadding(dp(8), dp(12), dp(10), dp(12))
+            minimumHeight = dp(104)
+            isClickable = true
+            setOnClickListener { onClick() }
+            addView(View(this@MainActivity).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(3), ViewGroup.LayoutParams.MATCH_PARENT).apply {
+                    rightMargin = dp(4)
+                }
+                setBackgroundColor(Color.parseColor(MAROON_ICON))
+            })
+            addView(content)
+        }
+    }
+
+    private fun textView(text: String, sizeSp: Float, color: String, bold: Boolean = false) =
+        TextView(this@MainActivity).apply {
+            this.text = text
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, sizeSp)
+            setTextColor(Color.parseColor(color))
+            if (bold) paint.isFakeBoldText = true
+        }
+
+    private fun rounded(fill: String, stroke: String, radiusDp: Int) = GradientDrawable().apply {
+        setColor(Color.parseColor(fill))
+        cornerRadius = dp(radiusDp).toFloat()
+        setStroke(dp(1), Color.parseColor(stroke))
+    }
+
+    private fun actionButton(
+        label: String, fill: String, textColor: String, allCaps: Boolean = false, minWidthDp: Int = 0,
+    ) = MaterialButton(this).apply {
+        text = label
+        isAllCaps = allCaps
+        textSize = 12f
+        minWidth = dp(minWidthDp)
+        cornerRadius = dp(10)
+        setPadding(dp(10), dp(4), dp(10), dp(4))
+        setBackgroundColor(Color.parseColor(fill))
+        setTextColor(Color.parseColor(textColor))
+        elevation = dp(3).toFloat()
+    }
+
+    /** Same implementation as Developer Tools' "Save log to Downloads". */
+    private fun saveLogToDownloads() {
+        val logger = DiagnosticLogger(this, "app")
+        val file = logger.latestLogFile()
+        if (!file.exists() || file.length() == 0L) {
+            Toast.makeText(this, "No logs yet", Toast.LENGTH_LONG).show()
+            return
+        }
+        val name = logger.saveToDownloads(file)
+        Toast.makeText(
+            this,
+            if (name != null) "Saved $name to Downloads" else "Save failed",
+            Toast.LENGTH_LONG,
+        ).show()
+    }
+
+    /**
+     * Same log attachment as Developer Tools' "Export latest log", but opened
+     * directly in WhatsApp so the user only has to pick the chat and tap Send.
+     * Falls back to WhatsApp Business, then to the normal share sheet.
+     */
+    private fun exportLogToWhatsApp() {
+        val logger = DiagnosticLogger(this, "app")
+        val file = logger.latestLogFile()
+        if (!file.exists() || file.length() == 0L) {
+            Toast.makeText(this, "No logs yet", Toast.LENGTH_LONG).show()
+            return
+        }
+        val base = logger.shareFileIntent(file).putExtra(Intent.EXTRA_TEXT, "ExitB3k log")
+        for (pkg in listOf("com.whatsapp", "com.whatsapp.w4b")) {
+            val intent = Intent(base).setPackage(pkg)
+            if (runCatching { startActivity(intent) }.isSuccess) return
+        }
+        startActivity(Intent.createChooser(base, "Share ExitB3k logs"))
     }
 
     private fun dp(value: Int): Int =

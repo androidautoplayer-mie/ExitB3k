@@ -17,12 +17,9 @@ Satu batch sahaja, untuk edaran sekali; lepas ini update ikut GitHub release (se
 - Signer cert SHA-256 `beb2a683…28c174`, alias `autotqsm` — **sama** dengan release lama, jadi self-update ambil update tanpa uninstall.
 - Untuk self-update jalan: publish stable release tag **`v0.1.1`** dengan APK ini sebagai asset `ExitB3k-v0.1.1.apk`. Update checker guna `/releases/latest` (bukan prerelease `dev`).
 
-### Masih pending (tunggu token owner)
-- Commit lokal `f987287` **belum push** (`git push` gagal: tiada credential GitHub di sandbox).
-- Stable release `v0.1.1` **belum publish**.
-- Bila token diberi, satu arahan je: `GITHUB_TOKEN=xxxx bash /data/user/0/oc.app/files/home/toolchain/exitb3k-publish.sh v0.1.1 /data/user/0/oc.app/files/tmp/opencode/ExitB3k-v0.1.1-release.apk`
-  (script di luar repo, token dibaca dari env sahaja, tak ditulis/tak dipaparkan; push + create release + upload asset + verify).
-- Nota ringkas untuk owner: `/data/user/0/oc.app/files/tmp/opencode/EXITB3K-v0.1.1-README.txt`.
+### Status edaran v0.1.1 ✅
+- Commit `41f1554` **dah push** ke `main`, stable release tag **`v0.1.1`** **dah publish** dengan APK bertandatangan yang sama (`beb2a683…28c174`, alias `autotqsm`).
+- Owner dah pasang v0.1.1 pada telefon. Checker guna `/releases/latest`, jadi `v0.1.2` nanti perlu stable release juga supaya badge `UPDATE` keluar.
 
 ## Confirmed working (real hardware)
 - EasyConnection USB connect OK.
@@ -141,3 +138,43 @@ Abg mahu: **rangka dulu, ubah sekali**, dan hasilnya boleh **di-update kemudian 
 - Note: did it recover, or exit to car music?
 - Confirm phone media volume at test time.
 - For SmartLink dark screen: confirm Android Auto "head unit server" / developer mode state, and whether AA wireless works normally on that phone.
+
+## 2026-12-23 / 24 batch (v0.1.2, versionCode 3) — 9 log + UI main screen
+
+### Analisis 9 log (semua dari build `76836bc790` / v0.1.1)
+Fail dinormalisasi di `/data/user/0/oc.app/files/tmp/opencode/all9/` (`.doc` UTF-16LE diekstrak ke `02-225328-doc.txt`).
+
+| Log | `tcp connected ...5277` | `rung 3 reached` / `TLS ESTABLISHED` | `ECONNREFUSED` | `EIO` |
+|---|---:|---:|---:|---:|
+| 01-163208 | 5 | 5 / 5 | 0 | 9 |
+| 02-225328-doc | 9 | 9 / 9 | 0 | 30 |
+| 03-144622 | 1 | 1 / 1 | 0 | 0 |
+| 04-142916 | 8 | 8 / 8 | 210 | 36 |
+| 05-123936 | 7 | 6 / 6 | 12 | 3 |
+| 06-123936-1 | 8 | 7 / 7 | 27 | 3 |
+| 07-074813 | 22 | 4 / 4 | 60 | 15 |
+| 08-130008 | 12 | 11 / 11 | 0 | 12 |
+| 09-094718 | 0 | 0 / 0 | 213 | 21 |
+
+- **Tiada `FATAL EXCEPTION`, `ANR`, mahupun `Previous run crashed`** dalam kesemua 9 log → tiada crash baharu selepas patch `InterruptedException` v0.1.1.
+- **8/9 log berjaya sampai `rung 3` & `TLS ESTABLISHED`** → protokol AA / TLS jalan bila server head-unit 5277 bind.
+- `ECONNREFUSED` pada `127.0.0.1:5277` (teruk di `04`, `09`) = **server AA manual belum di-start/bind** pada telefon, selari dengan keputusan aliran manual (tiada Accessibility / auto-ON). Panduan owner: selepas *Start head unit server* dalam AA, pengguna kena return ke ExitB3k.
+- `EIO` = **USB re-enumeration fizikal** (`data stream closed` diikuti `USB_ACCESSORY_ATTACHED` baru), bukan bug protokol.
+- Baris `Notification` dalam log ialah AA protocol (`AUDIO_FOCUS_NOTIFICATION`, `MEDIA_VIDEO_FOCUS_NOTIFICATION`) & `AudioTrack` — **tiada bukti lag notifikasi** dalam 9 log ini.
+- **Kesimpulan:** tiada patch logik/protokol diperlukan daripada 9 log; batch ini fokus pada skrin utama + status update.
+
+### Skrin utama v0.1.2 (telefon/parser sahaja; head-unit & protokol tak diubah)
+- Tema merah gelap / hijau mengikut mockup owner; `MainActivity.render()` ditulis semula keseluruhan.
+- Watermark: `R.drawable.brand_logo_b` (logo rasmi sedia ada), alpha `0.15f`, kanan atas, bukan interaktif.
+- Badge `UPDATE` **hanya bila UpdateChecker sahkan ada release baru** (`exitb3k_update_state` / `update_available` + listener); check gagal/offline tak mengubah badge.
+- Credit footer hijau `𝙱𝚢-𝙱𝚖𝙺 (𝙱𝚛𝚊𝚍𝚎𝚛𝙼𝚒𝚎𝙺𝚞𝚛𝚊)` warna `#40D060`.
+- Kad **Developer Tools** hijau = maklumat sahaja (tak clickable); hanya butang `Save Log To Download` & `Export Log` berfungsi.
+- `Export Log` = Pilihan A: terus WhatsApp dengan log terbaru dilampirkan (`com.whatsapp`, fallback `com.whatsapp.w4b`, kemudian chooser); tiada nombor telefon hardcode.
+- Subtitle kad Settings dieja penuh: `App preferences & server configuration`.
+- Semua key SharedPreferences & tindakan lama dikekalkan → pengguna v0.1.1 **update in-place tanpa reset setting**.
+
+### Status bina / edaran
+- `versionCode = 3`, `versionName = "0.1.2"`; `UpdateChecker` betulkan `when` agar resolved check (update atau up-to-date) mengemas kini state badge.
+- Bina **lulus** (`BUILD SUCCESSFUL`, 3m38s): `testDebugUnitTest` 39 passed / 0 failed, `assembleDebug` OK; `output-metadata.json` sahkan `versionCode 3` / `versionName 0.1.2`.
+- Perlu: commit/push → sign dengan alias `autotqsm` (cert sama) → publish stable `v0.1.2`.
+- **Belum publish:** tunggu owner sediakan semula keystore + token GitHub pada masa edaran mingguan.
