@@ -181,3 +181,20 @@ Fail dinormalisasi di `/data/user/0/oc.app/files/tmp/opencode/all9/` (`.doc` UTF
 - **Dah publish ✅**: commit `459c348` di `main`, stable release tag `v0.1.2`, asset `ExitB3k-v0.1.2.apk` (10,882,828 bytes; SHA-256 muat turun sama).
   https://github.com/androidautoplayer-mie/ExitB3k/releases/tag/v0.1.2
 - Pengguna v0.1.1 cuma perlu **Update** melalui app (tandatangan sama → tak reset setting). Badge `UPDATE` keluar sebab `/releases/latest` kini `v0.1.2`.
+
+## 2026-12-24 cadangan visual (v0.1.3) — DITAHAN ⏸
+
+Owner sahkan v0.1.2 berjaya update/install & paparan mengikut sasaran pada telefonnya. Cadangan penyesuaian **tidak diterbitkan** (kod & `versionCode 3 / 0.1.2` di-revert semula; `/releases/latest` kekal `v0.1.2`).
+
+**Sebab ditahan (keputusan owner):**
+- Pada telefon owner, tulisan nampak kecil → mahu besarkan.
+- Pada **satu** pengguna lain, paparan v0.1.2 terpotong garisan telefon (screenshot 720×1604 ≈ 360×802dp; anggaran kandungan ~777dp vs ruang ~758dp selepas bar sistem) — kalau tulisan dibesarkan, makin teruk.
+- Pengguna lain pula melaporkan paparan **okay**.
+- Jadi perlu **survey / log terkumpul** dulu sebelum ubah saiz secara global. Tak perlu → kekalkan v0.1.2.
+
+**Rujukan jika dibuka semula nanti** (cadangan yang pernah disediakan, belum ship):
+- Buang jalur merah tambah 12dp atas; watermark `0.15 → 0.17`.
+- Saiz: brand 23→25sp, Start Head Unit Server 17→20sp, tajuk 4 kad 13→15sp; lain-lain status/subtitle/butang +~1sp.
+- 2 butang Developer Tools ditengah (`CENTER_HORIZONTAL`); 4 kad kekal 2×2.
+- Ikon emoji dalam bulatan merah: `📶` / `📝` / `📊` / `⚙️` / `📲` / `📬`.
+- Perlindungan universal yang dicadangkan: insets sistem (status/nav/cutout) + skala sp mengikut lebar skrin (<360dp) + `ScrollView`.
