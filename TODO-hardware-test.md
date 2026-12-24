@@ -175,6 +175,9 @@ Fail dinormalisasi di `/data/user/0/oc.app/files/tmp/opencode/all9/` (`.doc` UTF
 
 ### Status bina / edaran
 - `versionCode = 3`, `versionName = "0.1.2"`; `UpdateChecker` betulkan `when` agar resolved check (update atau up-to-date) mengemas kini state badge.
-- Bina **lulus** (`BUILD SUCCESSFUL`, 3m38s): `testDebugUnitTest` 39 passed / 0 failed, `assembleDebug` OK; `output-metadata.json` sahkan `versionCode 3` / `versionName 0.1.2`.
-- Perlu: commit/push → sign dengan alias `autotqsm` (cert sama) → publish stable `v0.1.2`.
-- **Belum publish:** tunggu owner sediakan semula keystore + token GitHub pada masa edaran mingguan.
+- Bina **lulus**: `testDebugUnitTest` 39 passed / 0 failed, `assembleDebug` OK, `assembleRelease` OK; `output-metadata.json` sahkan `versionCode 3` / `versionName 0.1.2`.
+- Signed release: `/data/user/0/oc.app/files/tmp/opencode/ExitB3k-v0.1.2-release.apk`, SHA-256 `3005bedfe878a0c39623ddccbc96828662e85548beb8e705434b1438cc45f0d9`.
+- `apksigner verify`: v2 scheme, 1 signer, cert SHA-256 `beb2a683…28c174` (sama tepat dengan v0.1.1), alias `autotqsm`; temp keystore dipadam selepas sign.
+- **Dah publish ✅**: commit `459c348` di `main`, stable release tag `v0.1.2`, asset `ExitB3k-v0.1.2.apk` (10,882,828 bytes; SHA-256 muat turun sama).
+  https://github.com/androidautoplayer-mie/ExitB3k/releases/tag/v0.1.2
+- Pengguna v0.1.1 cuma perlu **Update** melalui app (tandatangan sama → tak reset setting). Badge `UPDATE` keluar sebab `/releases/latest` kini `v0.1.2`.
