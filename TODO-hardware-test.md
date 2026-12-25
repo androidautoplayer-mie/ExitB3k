@@ -186,6 +186,8 @@ Fail dinormalisasi di `/data/user/0/oc.app/files/tmp/opencode/all9/` (`.doc` UTF
 
 Owner sahkan v0.1.2 berjaya update/install & paparan mengikut sasaran pada telefonnya. Cadangan penyesuaian **tidak diterbitkan** (kod & `versionCode 3 / 0.1.2` di-revert semula; `/releases/latest` kekal `v0.1.2`).
 
+**Dibuka semula 2026-12-25:** owner minta laksanakan semula draf ini sebagai PR berasingan selepas v0.1.4. Perubahan UI belum di-merge atau diterbitkan; tunggu semakan dan ujian pada telefon owner sebelum release.
+
 **Sebab ditahan (keputusan owner):**
 - Pada telefon owner, tulisan nampak kecil → mahu besarkan.
 - Pada **satu** pengguna lain, paparan v0.1.2 terpotong garisan telefon (screenshot 720×1604 ≈ 360×802dp; anggaran kandungan ~777dp vs ruang ~758dp selepas bar sistem) — kalau tulisan dibesarkan, makin teruk.
