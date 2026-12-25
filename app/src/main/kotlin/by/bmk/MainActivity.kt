@@ -19,10 +19,15 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import com.google.android.material.button.MaterialButton
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import by.bmk.aa.AaTlsReceiver
 import by.bmk.aa.AaSessionProbe
 import by.bmk.aa.AaVersionProbe
 import by.bmk.accessibility.HeadUnitServerLauncher
+import by.bmk.connection.ConnectionPhase
+import by.bmk.connection.ConnectionSnapshot
 import by.bmk.connection.ConnectionStateHolder
 import by.bmk.diagnostics.ConnectionDiagnosticsActivity
 import by.bmk.diagnostics.DiagnosticLogger
@@ -42,13 +47,12 @@ class MainActivity : Activity() {
         private const val TAG = "MainActivity"
         private const val PREF_ONBOARDING_SHOWN = "onboarding_shown"
 
-        private const val RED_TOP = "#A5011A"
         private const val BG = "#070707"
         private const val WHITE = "#F5F5F5"
         private const val MUTED = "#A5A5AA"
         private const val MAROON = "#300109"
         private const val MAROON_BORDER = "#A5011A"
-        private const val MAROON_ICON = "#541625"
+        private const val MAROON_ICON = "#A5011A"
         private const val RED_BUTTON = "#D81E35"
         private const val CARD_BG = "#131313"
         private const val CARD_BORDER = "#2C2C2C"
@@ -59,21 +63,31 @@ class MainActivity : Activity() {
         private const val GREEN_PALE = "#C8E6CE"
         private const val GREEN_BUTTON_TEXT = "#07210D"
         private const val SUBTITLE_MAROON = "#C2A9AE"
+        private const val USB_GREEN = "#3DDB64"
+        private const val USB_AMBER = "#FFC857"
+        private const val USB_RED = "#FF4D5A"
     }
 
     private var updateBadge: TextView? = null
+    private var usbStatusView: TextView? = null
+    private var usbLampView: View? = null
     private val updateStateListener: (Boolean) -> Unit = { available ->
         updateBadge?.visibility = if (available) View.VISIBLE else View.GONE
+    }
+    private val connectionStateListener: (ConnectionSnapshot) -> Unit = { snapshot ->
+        runOnUiThread { renderUsbStatus(snapshot) }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
         Log.i(TAG, "onCreate: launch intent action=${intent?.action} extras=${intent?.extras}")
         by.bmk.diagnostics.CrashMarker.consumeLastCrash(this)?.let { summary ->
             Toast.makeText(this, "Restarted after a crash: $summary", Toast.LENGTH_LONG).show()
         }
         render()
         UpdateChecker.addStateListener(updateStateListener)
+        ConnectionStateHolder.addListener(connectionStateListener)
         UpdateChecker.checkIfDue(this)
         maybeShowOnboarding()
         maybeAutoStartOnAttach(intent)
@@ -91,6 +105,7 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         UpdateChecker.removeStateListener(updateStateListener)
+        ConnectionStateHolder.removeListener(connectionStateListener)
         super.onDestroy()
     }
 
@@ -217,34 +232,42 @@ class MainActivity : Activity() {
             setPadding(pad, 0, pad, dp(20))
         }
 
-        // Crimson top band.
-        root.addView(View(this@MainActivity).apply {
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(12))
-            setBackgroundColor(Color.parseColor(RED_TOP))
-        })
-
         // Header: brand + status on the left, translucent app logo watermark on the right.
         root.addView(LinearLayout(this@MainActivity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(16), 0, dp(20))
+            setPadding(0, dp(8), 0, dp(16))
             addView(LinearLayout(this@MainActivity).apply {
                 orientation = LinearLayout.VERTICAL
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-                addView(textView("●Ꭼ𝚇𝙸Ͳ•Ᏼ៣Ꮶ●", 23f, WHITE, true))
-                addView(textView("Status: ${ConnectionStateHolder.snapshot.phase}", 13f, MUTED).apply {
+                addView(textView("●Ꭼ𝚇𝙸Ͳ•Ᏼ៣Ꮶ●", 25f, WHITE, true))
+                addView(LinearLayout(this@MainActivity).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
                     setPadding(0, dp(4), 0, 0)
+                    addView(View(this@MainActivity).apply {
+                        layoutParams = LinearLayout.LayoutParams(dp(9), dp(9)).apply {
+                            rightMargin = dp(6)
+                        }
+                        background = statusLamp(ConnectionStateHolder.snapshot.phase)
+                        contentDescription = "USB connection status"
+                        usbLampView = this
+                    })
+                    addView(textView("", 14f, MUTED).apply {
+                        usbStatusView = this
+                    })
                 })
             })
             // Official clean logo as a subtle, non-interactive watermark (same as before).
             addView(ImageView(this@MainActivity).apply {
                 setImageResource(R.drawable.brand_logo_b)
                 scaleType = ImageView.ScaleType.FIT_CENTER
-                alpha = 0.15f
+                alpha = 0.17f
                 isClickable = false
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             }, LinearLayout.LayoutParams(dp(64), dp(64)))
         })
+        renderUsbStatus(ConnectionStateHolder.snapshot)
 
         // Main full-width Start Server card.
         root.addView(LinearLayout(this@MainActivity).apply {
@@ -260,21 +283,21 @@ class MainActivity : Activity() {
             addView(LinearLayout(this@MainActivity).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                addView(iconOval("▣"))
-                addView(textView("Start Head Unit Server", 17f, WHITE, true).apply {
+                addView(iconOval("📶"))
+                addView(textView("Start Head Unit Server", 20f, WHITE, true).apply {
                     setPadding(dp(10), 0, 0, 0)
                 })
             })
-            addView(textView("Tap to initialize connection with vehicle display", 12f, SUBTITLE_MAROON).apply {
+            addView(textView("Tap to initialize connection with vehicle display", 13f, SUBTITLE_MAROON).apply {
                 setPadding(dp(48), dp(4), 0, dp(12))
             })
             addView(LinearLayout(this@MainActivity).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                addView(textView("Tap to start", 13f, WHITE).apply {
+                addView(textView("Tap to start", 14f, WHITE).apply {
                     layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                 })
-                addView(actionButton("START SERVER", RED_BUTTON, WHITE, true, dp(140)).apply {
+                addView(actionButton("START SERVER", RED_BUTTON, WHITE, true, dp(140), 13f).apply {
                     setOnClickListener { HeadUnitServerLauncher.start(this@MainActivity) }
                 })
             })
@@ -289,27 +312,27 @@ class MainActivity : Activity() {
             val badge = updateBadge()
             addView(LinearLayout(this@MainActivity).apply {
                 orientation = LinearLayout.HORIZONTAL
-                addView(infoCard("✓", "Setup Checklist", "Verify configuration & requirements") {
+                addView(infoCard("📝", "Setup Checklist", "Verify configuration & requirements") {
                     open(OnboardingActivity::class.java)
                 }, cellParams())
-                addView(infoCard("≈", "Connection Diagnostics", "Test signal, latency & network") {
+                addView(infoCard("📊", "Connection Diagnostics", "Test signal, latency & network") {
                     open(ConnectionDiagnosticsActivity::class.java)
                 }, cellParams())
             })
             addView(LinearLayout(this@MainActivity).apply {
                 orientation = LinearLayout.HORIZONTAL
                 setPadding(0, dp(12), 0, 0)
-                addView(infoCard("⚙\uFE0E", "Settings", "App preferences & server configuration") {
+                addView(infoCard("⚙️", "Settings", "App preferences & server configuration") {
                     open(SettingsActivity::class.java)
                 }, cellParams())
-                addView(infoCard("⇩", "Check for Updates", "Version check & firmware updates", badge) {
+                addView(infoCard("📲", "Check for Updates", "Version check & firmware updates", badge) {
                     UpdateChecker.checkNow(this@MainActivity, manual = true)
                 }, cellParams())
             })
         })
 
         // MORE section label.
-        root.addView(textView("MORE", 12f, MUTED, true).apply {
+        root.addView(textView("MORE", 13f, MUTED, true).apply {
             setPadding(0, dp(18), 0, dp(10))
         })
 
@@ -332,23 +355,23 @@ class MainActivity : Activity() {
             addView(LinearLayout(this@MainActivity).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                addView(textView("</>", 16f, GREEN_BRIGHT, true))
-                addView(textView("Developer Tools", 16f, WHITE, true).apply {
+                addView(textView("📬", 18f, GREEN_BRIGHT, true))
+                addView(textView("Developer Tools", 17f, WHITE, true).apply {
                     setPadding(dp(8), 0, 0, 0)
                 })
             })
             addView(textView(
                 "If the application crashes, do not unplug the USB cable before sending the " +
                     "Export Log to ●Ꭼ𝚇𝙸Ͳ•Ᏼ៣Ꮶ● so that improvements can be made.",
-                12f, GREEN_PALE,
+                13f, GREEN_PALE,
             ).apply { setPadding(0, dp(8), 0, dp(12)) })
             addView(LinearLayout(this@MainActivity).apply {
                 orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.END
-                addView(actionButton("Save Log To\nDownload", GREEN_BRIGHT, GREEN_BUTTON_TEXT).apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+                addView(actionButton("Save Log To\nDownload", GREEN_BRIGHT, GREEN_BUTTON_TEXT, textSizeSp = 13f).apply {
                     setOnClickListener { saveLogToDownloads() }
                 })
-                addView(actionButton("Export\nLog", GREEN_BRIGHT, GREEN_BUTTON_TEXT).apply {
+                addView(actionButton("Export\nLog", GREEN_BRIGHT, GREEN_BUTTON_TEXT, textSizeSp = 13f).apply {
                     layoutParams = LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
                     ).apply { leftMargin = dp(10) }
@@ -358,7 +381,7 @@ class MainActivity : Activity() {
         })
 
         // Green centered brand credit.
-        root.addView(textView("𝙱𝚢-𝙱𝚖𝙺 (𝙱𝚛𝚊𝚍𝚎𝚛𝙼𝚒𝚎𝙺𝚞𝚛𝚊)", 13f, GREEN_TEXT).apply {
+        root.addView(textView("𝙱𝚢-𝙱𝚖𝙺 (𝙱𝚛𝚊𝚍𝚎𝚛𝙼𝚒𝚎𝙺𝚞𝚛𝚊)", 14f, GREEN_TEXT).apply {
             gravity = Gravity.CENTER
             setPadding(0, dp(18), 0, dp(8))
         })
@@ -376,11 +399,21 @@ class MainActivity : Activity() {
             },
             FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
         )
+        ViewCompat.setOnApplyWindowInsetsListener(frame) { _, windowInsets ->
+            val insets = windowInsets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout(),
+            )
+            root.setPadding(pad, insets.top, pad, insets.bottom + dp(20))
+            windowInsets
+        }
         by.bmk.diagnostics.PerfStats.attachHud(this, frame)
         setContentView(frame)
+        WindowCompat.getInsetsController(window, frame).isAppearanceLightStatusBars = false
+        WindowCompat.getInsetsController(window, frame).isAppearanceLightNavigationBars = false
+        ViewCompat.requestApplyInsets(frame)
     }
 
-    private fun updateBadge() = textView("UPDATE", 10f, GREEN_BRIGHT, true).apply {
+    private fun updateBadge() = textView("UPDATE", 11f, GREEN_BRIGHT, true).apply {
         background = rounded(GREEN_BG_END, GREEN_BRIGHT, 6)
         setPadding(dp(7), dp(3), dp(7), dp(3))
         visibility = if (UpdateChecker.isUpdateAvailable(this@MainActivity)) View.VISIBLE else View.GONE
@@ -392,7 +425,7 @@ class MainActivity : Activity() {
         leftMargin = dp(6)
     }
 
-    private fun iconOval(symbol: String): TextView = textView(symbol, 16f, WHITE, true).apply {
+    private fun iconOval(symbol: String): TextView = textView(symbol, 20f, WHITE, true).apply {
         gravity = Gravity.CENTER
         layoutParams = LinearLayout.LayoutParams(dp(34), dp(34))
         background = GradientDrawable().apply {
@@ -411,13 +444,13 @@ class MainActivity : Activity() {
             addView(LinearLayout(this@MainActivity).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                addView(textView(title, 13f, WHITE, true).apply {
+                addView(textView(title, 15f, WHITE, true).apply {
                     layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                     setPadding(dp(8), dp(6), 0, 0)
                 })
                 if (badge != null) addView(badge)
             })
-            addView(textView(subtitle, 11f, MUTED).apply { setPadding(dp(8), dp(4), 0, 0) })
+            addView(textView(subtitle, 12f, MUTED).apply { setPadding(dp(8), dp(4), 0, 0) })
         }
         return LinearLayout(this@MainActivity).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -439,10 +472,35 @@ class MainActivity : Activity() {
     private fun textView(text: String, sizeSp: Float, color: String, bold: Boolean = false) =
         TextView(this@MainActivity).apply {
             this.text = text
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, sizeSp)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, responsiveSp(sizeSp))
             setTextColor(Color.parseColor(color))
             if (bold) paint.isFakeBoldText = true
         }
+
+    private fun responsiveSp(sizeSp: Float): Float {
+        val widthDp = resources.configuration.screenWidthDp
+        val scale = if (widthDp < 360) (widthDp / 360f).coerceAtLeast(0.88f) else 1f
+        return sizeSp * scale
+    }
+
+    private fun statusLamp(phase: ConnectionPhase) = GradientDrawable().apply {
+        shape = GradientDrawable.OVAL
+        setColor(Color.parseColor(usbStatusColor(phase)))
+    }
+
+    private fun renderUsbStatus(snapshot: ConnectionSnapshot) {
+        usbStatusView?.text =
+            "USB: ${snapshot.phase.name.lowercase().replaceFirstChar { it.uppercase() }}"
+        usbLampView?.background = statusLamp(snapshot.phase)
+        usbLampView?.contentDescription = "USB ${snapshot.phase.name.lowercase()}"
+    }
+
+    private fun usbStatusColor(phase: ConnectionPhase): String = when (phase) {
+        ConnectionPhase.ATTACHED, ConnectionPhase.SNIFFING, ConnectionPhase.RECONNECTING -> USB_AMBER
+        ConnectionPhase.STREAMING -> USB_GREEN
+        ConnectionPhase.ERROR -> USB_RED
+        ConnectionPhase.DISCONNECTED -> MUTED
+    }
 
     private fun rounded(fill: String, stroke: String, radiusDp: Int) = GradientDrawable().apply {
         setColor(Color.parseColor(fill))
@@ -451,11 +509,16 @@ class MainActivity : Activity() {
     }
 
     private fun actionButton(
-        label: String, fill: String, textColor: String, allCaps: Boolean = false, minWidthDp: Int = 0,
+        label: String,
+        fill: String,
+        textColor: String,
+        allCaps: Boolean = false,
+        minWidthDp: Int = 0,
+        textSizeSp: Float = 13f,
     ) = MaterialButton(this).apply {
         text = label
         isAllCaps = allCaps
-        textSize = 12f
+        textSize = responsiveSp(textSizeSp)
         minWidth = dp(minWidthDp)
         cornerRadius = dp(10)
         setPadding(dp(10), dp(4), dp(10), dp(4))
