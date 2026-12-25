@@ -64,11 +64,13 @@ class MainActivity : Activity() {
         private const val GREEN_BUTTON_TEXT = "#07210D"
         private const val SUBTITLE_MAROON = "#C2A9AE"
         private const val USB_GREEN = "#3DDB64"
+        private const val USB_GRAY = "#9A9A9A"
+        private const val USB_DARK_GRAY = "#4A4A4A"
     }
 
     private var updateBadge: TextView? = null
     private var connectionStatusView: TextView? = null
-    private var usbLampView: View? = null
+    private var usbLampView: ImageView? = null
     private val updateStateListener: (Boolean) -> Unit = { available ->
         updateBadge?.visibility = if (available) View.VISIBLE else View.GONE
     }
@@ -242,8 +244,9 @@ class MainActivity : Activity() {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
                     addView(textView("●Ꭼ𝚇𝙸Ͳ•Ᏼ៣Ꮶ●", 25f, WHITE, true))
-                    addView(View(this@MainActivity).apply {
-                        layoutParams = LinearLayout.LayoutParams(dp(9), dp(9)).apply {
+                    addView(ImageView(this@MainActivity).apply {
+                        setImageResource(R.drawable.ic_usb_lamp)
+                        layoutParams = LinearLayout.LayoutParams(dp(20), dp(20)).apply {
                             leftMargin = dp(8)
                         }
                         usbLampView = this
@@ -479,22 +482,20 @@ class MainActivity : Activity() {
         return sizeSp * scale
     }
 
-    private fun statusLamp() = GradientDrawable().apply {
-        shape = GradientDrawable.OVAL
-        setColor(Color.parseColor(USB_GREEN))
-    }
-
     private fun renderUsbStatus(snapshot: ConnectionSnapshot) {
         connectionStatusView?.text = "Status: ${snapshot.phase.name}"
-        usbLampView?.background = statusLamp()
-        usbLampView?.visibility =
-            if (snapshot.phase in setOf(ConnectionPhase.ATTACHED, ConnectionPhase.SNIFFING, ConnectionPhase.STREAMING)) {
-                View.VISIBLE
-            } else {
-                View.GONE
-            }
-        usbLampView?.contentDescription =
-            if (usbLampView?.visibility == View.VISIBLE) "USB connected" else null
+        val (color, description) = when (snapshot.phase) {
+            ConnectionPhase.DISCONNECTED -> null to null
+            ConnectionPhase.STREAMING -> USB_GREEN to "USB connected"
+            ConnectionPhase.ATTACHED, ConnectionPhase.SNIFFING, ConnectionPhase.RECONNECTING ->
+                USB_GRAY to "USB connection incomplete or recovering"
+            ConnectionPhase.ERROR -> USB_DARK_GRAY to "USB connection error"
+        }
+        usbLampView?.apply {
+            visibility = if (color == null) View.GONE else View.VISIBLE
+            contentDescription = description
+            if (color != null) setColorFilter(Color.parseColor(color))
+        }
     }
 
     private fun rounded(fill: String, stroke: String, radiusDp: Int) = GradientDrawable().apply {
