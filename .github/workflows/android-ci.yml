@@ -39,7 +39,7 @@ jobs:
         run: chmod +x gradlew
 
       - name: Build debug APK
-        run: ./gradlew assembleDebug --no-daemon
+        run: ./gradlew testDebugUnitTest assembleDebug --no-daemon
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v7
@@ -48,20 +48,13 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
           retention-days: 14
 
-      # Rolling pre-release: every push OR PR build overwrites the single
-      # "dev" tag/release with the latest debug build, so there's always a
-      # current APK to grab without digging through Actions artifacts
-      # (which expire and need repo access). Previously gated to
-      # `push to main` only -- since all real work happens on aa-post-v1/PRs
-      # against it, that meant this release never actually got published.
-      # Body/name now say which branch or PR it actually came from, since a
-      # single rolling tag means whichever build ran last is what's there.
+      # Only a successful push to main updates the shared "dev" release.
+      # PR builds validate and upload an Actions artifact without replacing
+      # the APK that dev-channel users can install.
       # Never touches real (tagged) releases -- those stay a manual,
-      # owner-published step. `contents: write` (workflow-level permissions
-      # above) covers `pull_request` here too since this repo has no
-      # outside forks to worry about restricting.
+      # owner-published step.
       - name: Publish rolling dev pre-release
-        if: github.event_name == 'push' || github.event_name == 'pull_request'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v3
         with:
           tag_name: dev

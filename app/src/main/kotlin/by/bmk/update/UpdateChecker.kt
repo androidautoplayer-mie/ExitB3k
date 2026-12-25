@@ -112,9 +112,14 @@ object UpdateChecker {
     private fun checkStable(): UpdateInfo? {
         val body = get("https://api.github.com/repos/$OWNER/$REPO/releases/latest") ?: return null
         val json = JSONObject(body)
-        val tag = json.getString("tag_name").removePrefix("v")
+        val releaseTag = json.getString("tag_name")
+        val tag = releaseTag.removePrefix("v")
         if (tag == BuildConfig.VERSION_NAME) return null
-        return UpdateInfo("Update available: v$tag", json.getString("html_url"), apkAssetUrl(json))
+        return UpdateInfo(
+            "Update available: v$tag",
+            json.getString("html_url"),
+            apkAssetUrl(json, "ExitB3k-$releaseTag.apk"),
+        )
     }
 
     /**
@@ -134,15 +139,27 @@ object UpdateChecker {
         return UpdateInfo("Dev build updated ($sha)", release.getString("html_url"), apkAssetUrl(release))
     }
 
-    /** First `.apk` asset's direct download URL, or null if the release has none attached. */
-    private fun apkAssetUrl(release: JSONObject): String? {
+    /** URL of the APK matching [expectedAssetName], or the first APK when no name is specified. */
+    private fun apkAssetUrl(release: JSONObject, expectedAssetName: String? = null): String? {
         val assets = release.optJSONArray("assets") ?: return null
+        val apkAssets = mutableListOf<Pair<String, String>>()
         for (i in 0 until assets.length()) {
             val asset = assets.getJSONObject(i)
-            if (asset.getString("name").endsWith(".apk")) return asset.getString("browser_download_url")
+            val name = asset.getString("name")
+            if (name.endsWith(".apk")) apkAssets += name to asset.getString("browser_download_url")
         }
-        return null
+        return selectApkAssetUrl(apkAssets, expectedAssetName)
     }
+
+    internal fun selectApkAssetUrl(
+        assets: List<Pair<String, String>>,
+        expectedAssetName: String? = null,
+    ): String? =
+        if (expectedAssetName == null) {
+            assets.firstOrNull()?.second
+        } else {
+            assets.firstOrNull { (name, _) -> name == expectedAssetName }?.second
+        }
 
     /** null on a 404 (nothing there to compare against); throws on any other non-2xx. */
     private fun get(url: String): String? {
