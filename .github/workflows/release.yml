@@ -30,9 +30,20 @@ jobs:
       - name: Decode keystore
         env:
           KEYSTORE_B64: ${{ secrets.EXITB3K_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.EXITB3K_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.EXITB3K_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.EXITB3K_KEY_PASSWORD }}
         run: |
+          if [ -z "$KEYSTORE_B64" ] || [ -z "$STORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then
+            echo "::error::Release signing secrets are missing. Configure the EXITB3K signing secrets before publishing."
+            exit 1
+          fi
           mkdir -p "$HOME/.android"
           echo "$KEYSTORE_B64" | base64 -d > "$HOME/.android/release.jks"
+          if [ ! -s "$HOME/.android/release.jks" ]; then
+            echo "::error::The decoded release keystore is empty."
+            exit 1
+          fi
 
       - name: Build signed release APK
         env:
@@ -48,8 +59,15 @@ jobs:
         run: |
           APK_SRC="app/build/outputs/apk/release/app-release.apk"
           if [ ! -f "$APK_SRC" ]; then
-            APK_SRC=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
+            echo "::error::Signed release APK was not produced; refusing to publish an unsigned APK."
+            exit 1
           fi
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner -print -quit)
+          if [ -z "$APKSIGNER" ]; then
+            echo "::error::Android apksigner tool is unavailable."
+            exit 1
+          fi
+          "$APKSIGNER" verify "$APK_SRC"
           echo "Using APK: $APK_SRC"
           TAG_NAME="${GITHUB_REF_NAME}"
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
