@@ -13,6 +13,7 @@ import by.bmk.usb.UsbAccessoryConnection
 import by.bmk.video.CarDisplay
 import by.bmk.video.CarHomePresentation
 import by.bmk.video.CarVideoEncoder
+import by.bmk.video.EncoderRecoveryPolicy
 import by.bmk.video.VideoEncoder
 import by.bmk.video.WeatherProvider
 import org.json.JSONObject
@@ -40,6 +41,9 @@ class CarSession(
     private var config: CaptureConfig? = null
     private var lastBitRate: Int = -1
     private var encoder: VideoEncoder? = null
+    @Volatile private var encoderGeneration = 0
+    private val encoderRecovery = EncoderRecoveryPolicy()
+    private val encoderRecoveryHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private var pxc: PxcChannel? = null
     private val features = CarFeatures(context)
     private val display = CarDisplay(context, listOf(
@@ -141,6 +145,8 @@ class CarSession(
         weatherThread?.interrupt()
         weatherThread = null
         android.os.Handler(android.os.Looper.getMainLooper()).post { features.stop() }
+        encoderGeneration++
+        encoderRecoveryHandler.removeCallbacksAndMessages(null)
         encoder?.release()
         encoder = null
         display.release()
@@ -320,7 +326,10 @@ class CarSession(
                     }
                     if (!probe.hasReceivedVideo) {
                         val startupMs = staleMs
-                        if (startupMs > AA_WATCHDOG_STARTUP_MS) {
+                        // A probe that is still retrying keeps its own recovery window.
+                        if (startupMs > AA_WATCHDOG_STARTUP_MS &&
+                            (!probe.isRunning || startupMs > AA_WATCHDOG_STARTUP_MAX_MS)
+                        ) {
                             logger.log("AA watchdog: no video after ${startupMs}ms startup grace -- restarting session")
                             by.bmk.diagnostics.PerfStats.aaReconnects++
                             watchdogRestartStreak++
@@ -493,12 +502,26 @@ class CarSession(
             return
         }
         lastBitRate = bitRate
+        startEncoder(config, fps, bitRate)
+    }
+
+    private fun startEncoder(config: CaptureConfig, fps: Int, bitRate: Int) {
+        val gen = ++encoderGeneration
         encoder?.release()
-        val enc: VideoEncoder = CarVideoEncoder(config.encodeWidth, config.encodeHeight, fps, bitRate, ::onEncodedFrame)
+        encoder = null
+        val enc: VideoEncoder = CarVideoEncoder(
+            config.encodeWidth, config.encodeHeight, fps, bitRate, ::onEncodedFrame,
+            onFatalError = { e ->
+                logger.log("encoder fatal error (code=${e.errorCode})")
+                encoderRecoveryHandler.post { onEncoderFailure(gen, fps) }
+            },
+        )
         try {
             enc.start()
         } catch (e: Exception) {
             logger.log("encoder start failed: $e")
+            enc.release()
+            encoderRecoveryHandler.post { onEncoderFailure(gen, fps) }
             return
         }
         synchronized(frameLock) {
@@ -522,6 +545,25 @@ class CarSession(
     }
 
     @Volatile private var autoLaunchedAa = false
+    /** Runs on the main thread. Stale generations are ignored. */
+    private fun onEncoderFailure(gen: Int, fps: Int) {
+        if (gen != encoderGeneration) return
+        val cfg = config ?: return
+        val delayMs = encoderRecovery.nextDelayMs(android.os.SystemClock.elapsedRealtime())
+        if (delayMs == null) {
+            logger.log("encoder recovery budget exhausted -- ending session")
+            transport?.stop("video encoder unrecoverable")
+                ?: run { release(); onEnded("video encoder unrecoverable") }
+            return
+        }
+        logger.log("rebuilding encoder in ${delayMs}ms")
+        encoderRecoveryHandler.postDelayed({
+            if (gen == encoderGeneration) {
+                synchronized(frameLock) { waitingForKey = true; lastSentFrame = null; lastKeyFrame = null }
+                startEncoder(cfg, fps, lastBitRate)
+            }
+        }, delayMs)
+    }
 
     override fun onStartVideo(): Boolean {
         encoder?.requestKeyFrame()
@@ -743,6 +785,7 @@ class CarSession(
         private const val AA_WATCHDOG_CHECK_MS = 5_000L
         private const val AA_WATCHDOG_STALL_MS = 10_000L
         private const val AA_WATCHDOG_STARTUP_MS = 60_000L
+        private const val AA_WATCHDOG_STARTUP_MAX_MS = 120_000L
         private const val AA_WATCHDOG_STALL_MAX_MS = 60_000L
         private const val AA_TEARDOWN_RESTART_DELAY_MS = 1_500L
         private const val AA_SERVER_RECOVERY_RETRY_MS = 7_000L
