@@ -87,4 +87,5 @@ jobs:
         with:
           tag_name: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
           files: dist/*.apk
+          prerelease: true
           generate_release_notes: true
