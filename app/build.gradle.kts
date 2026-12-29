@@ -25,8 +25,8 @@ android {
         applicationId = "by.bmk"
         minSdk = 29
         targetSdk = 34
-        versionCode = 6
-        versionName = "0.1.6"
+        versionCode = 7
+        versionName = "0.1.7"
         buildConfigField("String", "GIT_SHA", "\"${gitSha()}\"")
     }
 
