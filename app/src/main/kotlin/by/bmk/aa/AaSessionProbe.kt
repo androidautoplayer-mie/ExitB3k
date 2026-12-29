@@ -88,6 +88,7 @@ class AaSessionProbe(
 
     private val logger = DiagnosticLogger(context, "aa-session")
     private val running = AtomicBoolean(false)
+    val isRunning: Boolean get() = running.get()
     /** Return true to replace a failed first handshake with a controlled server recovery. */
     @Volatile
     var onInitialConnectionFailure: ((Throwable) -> Boolean)? = null

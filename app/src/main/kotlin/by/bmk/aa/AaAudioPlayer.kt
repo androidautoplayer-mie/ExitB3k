@@ -143,7 +143,9 @@ class AaAudioPlayer(
             } else null
             when {
                 a2dp != null -> {
-                    runCatching { t.preferredDevice = a2dp }
+                    // Android already routes media to A2DP. Pinning it here is the
+                    // suspected cause of a track that was rebuilt ~3x a second
+                    // ("dead IAudioTrack") in a 2026-12-28 log. Not yet verified.
                     logger.log("AA audio -> Bluetooth A2DP (${a2dp.productName})")
                 }
                 else -> {
