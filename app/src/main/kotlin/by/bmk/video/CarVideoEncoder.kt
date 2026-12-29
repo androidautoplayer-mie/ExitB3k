@@ -20,6 +20,7 @@ class CarVideoEncoder(
     private val fps: Int,
     private val bitRate: Int,
     private val onFrame: (data: ByteArray, isConfig: Boolean, isKey: Boolean) -> Unit,
+    private val onFatalError: (MediaCodec.CodecException) -> Unit = {},
 ) : VideoEncoder {
     private val thread = HandlerThread("CarVideoEncoder").also { it.start() }
     private val codec: MediaCodec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
@@ -70,6 +71,7 @@ class CarVideoEncoder(
 
             override fun onError(codec: MediaCodec, e: MediaCodec.CodecException) {
                 Log.e(TAG, "encoder error", e)
+                if (!released && !e.isTransient) onFatalError(e)
             }
 
             override fun onOutputFormatChanged(codec: MediaCodec, format: MediaFormat) {
