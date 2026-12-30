@@ -178,8 +178,11 @@ class UsbLinkForegroundService : Service() {
         sniffer?.stop()
         adbProbe?.stop()
         session?.stop()
+        var self: CarSession? = null
         val s = CarSession(this, accessory, phoneActions) { reason ->
             handler.post {
+                // Late callback from a replaced session: it must not clear or stop the new one.
+                if (session !== self) return@post
                 Log.i(TAG, "session ended: $reason")
                 session = null
                 if (!stopping && isTransportIoFailure(reason) && pendingAccessory != null) {
@@ -189,6 +192,7 @@ class UsbLinkForegroundService : Service() {
                 }
             }
         }
+        self = s
         session = s
         if (!s.start()) {
             session = null
@@ -334,9 +338,12 @@ class UsbLinkForegroundService : Service() {
         transportReconnectAttempts++
         val delayMs = TRANSPORT_RECONNECT_BASE_DELAY_MS * (1L shl (transportReconnectAttempts - 1))
         Log.i(TAG, "scheduleTransportReconnect: attempt $transportReconnectAttempts in ${delayMs}ms")
+        // Only one retry may be pending at a time.
+        transportReconnectRunnable?.let { handler.removeCallbacks(it) }
         val runnable = Runnable {
             transportReconnectRunnable = null
-            if (!stopping) beginSession(accessory)
+            // A retry must never tear down a session that is already running.
+            if (!stopping && session == null) beginSession(accessory)
         }
         transportReconnectRunnable = runnable
         handler.postDelayed(runnable, delayMs)
