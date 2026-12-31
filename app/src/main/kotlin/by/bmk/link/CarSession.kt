@@ -341,7 +341,8 @@ class CarSession(
                     }
                     val stallThreshold = (AA_WATCHDOG_STALL_MS * (1 shl watchdogRestartStreak.coerceAtMost(3)))
                         .coerceAtMost(AA_WATCHDOG_STALL_MAX_MS)
-                    if (staleMs > stallThreshold) {
+                    val sinceReply = System.currentTimeMillis() - probe.lastPingReplyAt
+                    if (AaWatchdogPolicy.shouldRestart(staleMs, stallThreshold, sinceReply)) {
                         logger.log("AA watchdog: no video frame in ${staleMs}ms (threshold ${stallThreshold}ms, " +
                             "streak $watchdogRestartStreak) -- restarting session")
                         by.bmk.diagnostics.PerfStats.aaReconnects++

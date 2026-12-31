@@ -143,10 +143,9 @@ class AaAudioPlayer(
             } else null
             when {
                 a2dp != null -> {
-                    // Android already routes media to A2DP. Pinning it here is the
-                    // suspected cause of a track that was rebuilt ~3x a second
-                    // ("dead IAudioTrack") in a 2026-12-28 log. Not yet verified.
-                    logger.log("AA audio -> Bluetooth A2DP (${a2dp.productName})")
+                    // v0.1.5 behaviour, restored after users lost music sound without it.
+                    runCatching { t.preferredDevice = a2dp }
+                    logger.log("AA audio -> Bluetooth A2DP (${a2dp.productName}), pinned")
                 }
                 else -> {
                     val speaker = devices?.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
@@ -189,10 +188,34 @@ class AaAudioPlayer(
         prebufferTargetBytes = sampleRate * channelCount * 2 * 120 / 1000
     }
 
+    // Periodic proof in the log of whether music data arrives and is accepted for playback.
+    private var framesIn = 0L
+    private var bytesDecoded = 0L
+    private var bytesWritten = 0L
+    private var writeErrors = 0L
+    private var lastStatsAt = 0L
+
+    private fun write(t: AudioTrack, pcm: ByteArray) {
+        bytesDecoded += pcm.size
+        val n = t.write(pcm, 0, pcm.size)
+        if (n < 0) writeErrors++ else bytesWritten += n
+    }
+
+    private fun logStats(t: AudioTrack) {
+        val now = System.currentTimeMillis()
+        if (now - lastStatsAt < 5_000) return
+        lastStatsAt = now
+        logger.log(
+            "AA audio stats: in=$framesIn decodedKB=${bytesDecoded / 1024} writtenKB=${bytesWritten / 1024} " +
+                "writeErrors=$writeErrors playState=${t.playState} routed=${t.routedDevice?.productName}(type ${t.routedDevice?.type})",
+        )
+    }
+
     @Synchronized
     fun feed(aacFrame: ByteArray) {
         val c = codec ?: return
         val t = track ?: return
+        framesIn++
         try {
             val inIndex = c.dequeueInputBuffer(10_000)
             if (inIndex >= 0) {
@@ -214,20 +237,22 @@ class AaAudioPlayer(
                         prebuffer.write(pcm)
                         if (prebuffer.size() >= prebufferTargetBytes) {
                             val buffered = prebuffer.toByteArray()
-                            t.write(buffered, 0, buffered.size)
+                            write(t, buffered)
                             t.play()
                             trackStarted = true
                             prebuffer.reset()
                         }
                     } else {
-                        t.write(pcm, 0, pcm.size)
+                        write(t, pcm)
                     }
                 }
                 c.releaseOutputBuffer(outIndex, false)
                 outIndex = c.dequeueOutputBuffer(bufferInfo, 0)
             }
+            logStats(t)
         } catch (e: Exception) {
             Log.w(TAG, "feed failed", e)
+            if (writeErrors++ == 0L) logger.log("AA audio feed failed: $e")
         }
     }
 

@@ -133,6 +133,10 @@ class AaSessionProbe(
     /** Wall-clock time of the last video DATA frame actually received -- the watchdog's stall signal. */
     @Volatile
     var lastVideoFrameAt: Long = 0L
+    /** Wall-clock time the phone last answered one of our pings (0 = not yet). */
+    @Volatile
+    var lastPingReplyAt: Long = 0L
+        private set
     /** True only while an authenticated AA control/media session is active, not during reconnect backoff. */
     @Volatile
     var isConnectionActive: Boolean = false
@@ -809,6 +813,7 @@ class AaSessionProbe(
                         channel.sendControlEncrypted(AaFraming.MSG_SERVICE_DISCOVERY_RESPONSE, response)
                     }
                     AaFraming.MSG_PING_REQUEST -> channel.sendControlEncrypted(AaFraming.MSG_PING_RESPONSE, body)
+                    AaFraming.MSG_PING_RESPONSE -> lastPingReplyAt = System.currentTimeMillis()
                     AaFraming.MSG_SHUTDOWN_REQUEST -> {
                         // Confirmed from mrmees/open-android-auto's own protocol
                         // docs (interactions/05-session-maintenance-teardown.md,
